@@ -107,13 +107,20 @@ function makePuzzle(solution, targetClues) {
   return gridToString(grid);
 }
 
+/** Target number of given cells (higher = easier). Fewer clues = harder. */
 const clueTargets = {
   easy: 42,
   medium: 32,
-  hard: 24,
+  hard: 26,
+  expert: 22,
+  master: 19,
+  extreme: 17,
 };
 
-const levels = { easy: [], medium: [], hard: [] };
+const levels = {};
+for (const d of Object.keys(clueTargets)) {
+  levels[d] = [];
+}
 
 for (const d of Object.keys(clueTargets)) {
   const target = clueTargets[d];
@@ -123,6 +130,7 @@ for (const d of Object.keys(clueTargets)) {
     levels[d].push({
       id: `${d}-${i + 1}`,
       puzzle,
+      solution: gridToString(sol),
     });
   }
 }

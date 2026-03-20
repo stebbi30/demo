@@ -11,10 +11,13 @@
       <section id="menu" class="view menu" aria-label="Main menu">
         <h1 class="title">Sudoku</h1>
         <p class="menu-sub">Choose a difficulty to start.</p>
-        <div class="difficulty-row">
+        <div class="difficulty-grid">
           <button type="button" class="btn btn-primary" data-difficulty="easy">Easy</button>
           <button type="button" class="btn btn-primary" data-difficulty="medium">Medium</button>
           <button type="button" class="btn btn-primary" data-difficulty="hard">Hard</button>
+          <button type="button" class="btn btn-primary" data-difficulty="expert">Expert</button>
+          <button type="button" class="btn btn-primary" data-difficulty="master">Master</button>
+          <button type="button" class="btn btn-primary" data-difficulty="extreme">Extreme</button>
         </div>
       </section>
 
@@ -50,6 +53,14 @@
             Select a number, then tap a cell. Press the same number again to deselect.
           </p>
           <div class="keypad-toolbar" role="toolbar" aria-label="Game tools">
+            <button
+              type="button"
+              id="btn-menu"
+              class="btn btn-toolbar"
+              aria-label="Return to main menu"
+            >
+              Menu
+            </button>
             <button type="button" id="btn-undo" class="btn btn-toolbar" disabled>
               Undo
             </button>
@@ -123,6 +134,30 @@
           <button type="button" id="btn-lose-menu" class="btn btn-primary btn-block">
             Back to main screen
           </button>
+        </div>
+      </div>
+
+      <div
+        id="modal-quit"
+        class="modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quit-title"
+      >
+        <div class="modal-card">
+          <h2 id="quit-title" class="modal-title">Leave game?</h2>
+          <p class="modal-text">
+            If you go to the main menu now, you will <strong>lose your progress</strong> on this
+            puzzle (time, moves, and lives for this session).
+          </p>
+          <div class="modal-actions">
+            <button type="button" id="btn-quit-cancel" class="btn btn-toolbar btn-modal-secondary">
+              Keep playing
+            </button>
+            <button type="button" id="btn-quit-confirm" class="btn btn-primary">
+              Main menu
+            </button>
+          </div>
         </div>
       </div>
     </div>

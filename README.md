@@ -1,15 +1,18 @@
 # Sudoku (web)
 
-Responsive Sudoku with Easy / Medium / Hard puzzles, 3 lives, timer, and JSON level packs.
+Responsive Sudoku with six difficulties (Easy through Extreme), 3 lives, timer, and JSON level packs.
 
 ## Gameplay
 
-- **Lives:** Invalid placements (duplicate in row, column, or 3×3 box) cost one life. Re-tapping the same wrong digit in the same cell does not cost another life.
+- **Lives:** A placement is wrong if it breaks Sudoku rules **or** it is not the correct digit for that cell in this puzzle’s **unique solution** (stored in `levels.json`). Re-tapping the same wrong digit in the same red cell does not cost another life.
 - **Clear:** With no digit selected on the keypad, tap a red (invalid) cell to clear it.
+- **Replacing a wrong digit:** If a red cell in the same **row, column, or 3×3 box** already shows the digit you are placing, that invalid entry is cleared automatically when you place the digit elsewhere (one undo step for the whole action). Pencil marks from before that wrong big-number entry are restored on the cleared cell, with the digit you just placed removed from those marks.
 - **Undo:** Reverts the last change (grid, lives, invalid marks, and pencil notes). You can undo back to the start of the puzzle.
-- **Number vs Notes:** Tap the **pencil** button next to the keypad (highlighted when pencil/notes mode is on). In notes mode, toggle pencil marks in empty cells (1–9 in a 3×3 mini-grid). The unique solution is computed when a level loads; pencil marks are hidden on cells that match that solution. Pencil marks that show a digit already placed correctly elsewhere in the same **row or column** are removed automatically.
-- **Auto notes:** **Auto notes** fills every empty cell with all digits still allowed by the current board (row/column/box elimination). **Undo** restores the grid and notes but does **not** restore lives you have already lost.
-- **Keyboard:** `1`–`9` selects a digit; `Escape` clears the selection.
+- **Number vs Notes:** Tap the **pencil** button next to the keypad (highlighted when pencil/notes mode is on). In notes mode, toggle pencil marks in empty cells (1–9 in a 3×3 mini-grid). The solution grid comes from `levels.json` (or is solved once at load if missing). Pencil marks are hidden on cells that match that solution. Pencil marks that show a digit already placed correctly elsewhere in the same **row, column, or 3×3 box** are removed automatically.
+- **Auto notes:** **Auto notes** fills empty cells with every digit that does not already appear in that cell’s **row, column, or 3×3 box** on the **current** board (givens + your entries only — not the hidden solution). **Undo** restores the grid and notes but does **not** restore lives you have already lost.
+- **Keyboard:** `1`–`9` selects a digit; `Escape` clears the selection (or closes the “leave game?” dialog if it is open).
+- **Menu:** During a game, use **Menu** to return to the main screen; you’ll be asked to confirm because progress on the current puzzle is lost.
+- **Prefilled clue:** Tap a **given** (starting) cell to dim its entire row and column; every other digit on the board fades while the clue’s digit (and all matching entries) stay at full visibility (tap again, tap any playable cell, pick a keypad digit, or press `Escape` to clear).
 
 ## Run locally
 
@@ -24,16 +27,23 @@ Then open the URL shown in the terminal (usually `http://localhost:3000`).
 ## Levels
 
 - **File:** `data/levels.json`
-- **Shape:** `{ "easy": [...], "medium": [...], "hard": [...] }` — each entry has `id` and `puzzle`.
-- **Puzzle string:** 81 characters, rows left-to-right, top-to-bottom. Use `0` for empty cells, digits `1`–`9` for givens.
+- **Shape:** Six arrays — `easy`, `medium`, `hard`, `expert`, `master`, `extreme` — each with 10 levels. Every entry has `id`, `puzzle`, and `solution` (both 81-character strings).
+- **Puzzle string:** `0` for empty cells, digits `1`–`9` for givens.
+- **Solution string:** The unique completed grid; must match every clue. The game rejects any entered digit that is not this value (even if it would not break row/column/box rules yet), so there is only one “correct” digit per empty cell.
 
-To regenerate 10 puzzles per difficulty with unique solutions:
+To verify uniqueness, attach solutions, and fix `levels.json`:
+
+```bash
+node scripts/ensure-levels-solutions.mjs
+```
+
+To regenerate 10 puzzles per difficulty (each with a stored solution):
 
 ```bash
 node scripts/generate-levels.mjs
 ```
 
-This overwrites `data/levels.json`. Edit `clueTargets` in the script to tune difficulty (more clues = easier).
+This overwrites `data/levels.json`. Edit `clueTargets` in the script to tune difficulty (higher target = more given cells = easier).
 
 ## Git repository
 

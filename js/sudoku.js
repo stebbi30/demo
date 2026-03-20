@@ -49,7 +49,7 @@ export function isSolved(grid) {
 }
 
 /**
- * Fills a copy of `grid` with one valid solution (puzzles are uniquely solvable).
+ * Fills a copy of `grid` with one valid solution (digits tried in order 1–9; deterministic).
  */
 export function solveUnique(grid) {
   const g = cloneGrid(grid);
@@ -77,4 +77,59 @@ export function solveUnique(grid) {
   }
   dfs();
   return g;
+}
+
+/**
+ * Count complete solutions extending `grid` (clues fixed). Stops at `limit` for efficiency.
+ * Uses digit order 1–9 so the first solution matches `solveUnique`.
+ */
+export function countSolutions(grid, limit = 2) {
+  const g = cloneGrid(grid);
+  function dfs() {
+    let er = -1;
+    let ec = -1;
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        if (g[r][c] === 0) {
+          er = r;
+          ec = c;
+          break;
+        }
+      }
+      if (er >= 0) break;
+    }
+    if (er < 0) return 1;
+    let count = 0;
+    for (let n = 1; n <= 9; n++) {
+      if (violatesRules(g, er, ec, n)) continue;
+      g[er][ec] = n;
+      count += dfs();
+      g[er][ec] = 0;
+      if (count >= limit) return count;
+    }
+    return count;
+  }
+  return dfs();
+}
+
+/** Every clue cell in `puzzle` matches `solution`. */
+export function puzzleSolutionGivensMatch(puzzleGrid, solutionGrid) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = puzzleGrid[r][c];
+      if (p !== 0 && p !== solutionGrid[r][c]) return false;
+    }
+  }
+  return true;
+}
+
+/** Full grid: all 1–9 and no Sudoku conflicts. */
+export function isValidCompletedGrid(grid) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (grid[r][c] === 0) return false;
+      if (violatesRules(grid, r, c, grid[r][c])) return false;
+    }
+  }
+  return true;
 }

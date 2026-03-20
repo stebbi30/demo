@@ -3,9 +3,27 @@ import {
   violatesRules,
   isSolved,
   solveUnique,
+  puzzleSolutionGivensMatch,
+  isValidCompletedGrid,
 } from "./sudoku.js";
 
 const LEVELS_URL = "data/levels.json";
+
+const DIFFICULTY_LABELS = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+  expert: "Expert",
+  master: "Master",
+  extreme: "Extreme",
+};
+
+function formatDifficulty(slug) {
+  if (!slug) return "";
+  const label = DIFFICULTY_LABELS[slug];
+  if (label) return label;
+  return slug.charAt(0).toUpperCase() + slug.slice(1);
+}
 
 const state = {
   levels: null,
@@ -24,6 +42,10 @@ const state = {
   playing: false,
   inputMode: "normal",
   undoStack: [],
+  /** Selected prefilled (given) cell for row/column highlight; null if none */
+  highlightGiven: null,
+  /** cellKey -> digits[] pencil marks saved before placing a big number on an empty cell */
+  noteBackup: {},
 };
 
 const els = {};
@@ -58,11 +80,20 @@ function cloneNotes(notes) {
   return n;
 }
 
+function cloneNoteBackup() {
+  const nb = {};
+  for (const [kk, arr] of Object.entries(state.noteBackup)) {
+    nb[kk] = arr.slice();
+  }
+  return nb;
+}
+
 function snapshot() {
   return {
     grid: state.grid.map((row) => row.slice()),
     invalid: Array.from(state.invalid),
     notes: cloneNotes(state.notes),
+    noteBackup: cloneNoteBackup(),
   };
 }
 
@@ -70,6 +101,12 @@ function restore(snap) {
   state.grid = snap.grid.map((row) => row.slice());
   state.invalid = new Set(snap.invalid);
   state.notes = cloneNotes(snap.notes);
+  state.noteBackup = {};
+  if (snap.noteBackup) {
+    for (const [kk, arr] of Object.entries(snap.noteBackup)) {
+      state.noteBackup[kk] = arr.slice();
+    }
+  }
 }
 
 function pushUndo() {
@@ -80,6 +117,50 @@ function isCorrectCell(r, c) {
   if (state.given[r][c]) return true;
   const v = state.grid[r][c];
   return v !== 0 && v === state.solution[r][c];
+}
+
+/** Wrong for this puzzle: Sudoku conflict or not the unique solution digit. */
+function placementIsInvalid(r, c, num) {
+  if (violatesRules(state.grid, r, c, num)) return true;
+  if (num !== state.solution[r][c]) return true;
+  return false;
+}
+
+/** Clear red invalid cells in the same row, column, or box that hold `num` (not the target cell). */
+function clearInvalidSameDigitInUnits(r, c, num) {
+  const toClear = new Set();
+  const consider = (rr, cc) => {
+    if (rr === r && cc === c) return;
+    if (state.given[rr][cc]) return;
+    const kk = key(rr, cc);
+    if (!state.invalid.has(kk)) return;
+    if (state.grid[rr][cc] !== num) return;
+    toClear.add(kk);
+  };
+  for (let cc = 0; cc < 9; cc++) consider(r, cc);
+  for (let rr = 0; rr < 9; rr++) consider(rr, c);
+  const br = Math.floor(r / 3) * 3;
+  const bc = Math.floor(c / 3) * 3;
+  for (let rr = br; rr < br + 3; rr++) {
+    for (let cc = bc; cc < bc + 3; cc++) {
+      consider(rr, cc);
+    }
+  }
+  for (const kk of toClear) {
+    const [rr, cc] = kk.split(",").map(Number);
+    state.grid[rr][cc] = 0;
+    state.invalid.delete(kk);
+    const saved = state.noteBackup[kk];
+    if (saved && saved.length > 0) {
+      const restored = new Set(saved);
+      restored.delete(num);
+      state.notes[rr][cc] = restored;
+      delete state.noteBackup[kk];
+    } else {
+      state.notes[rr][cc].clear();
+      delete state.noteBackup[kk];
+    }
+  }
 }
 
 function formatTime(ms) {
@@ -123,6 +204,15 @@ function showModal(which) {
 function hideModals() {
   els.modalWin.classList.add("hidden");
   els.modalLose.classList.add("hidden");
+  if (els.modalQuit) els.modalQuit.classList.add("hidden");
+}
+
+function showQuitModal() {
+  if (els.modalQuit) els.modalQuit.classList.remove("hidden");
+}
+
+function hideQuitModal() {
+  if (els.modalQuit) els.modalQuit.classList.add("hidden");
 }
 
 function randomLevelIndex(diff) {
@@ -144,7 +234,7 @@ function updateInputModeButton() {
 }
 
 /**
- * Remove pencil marks for digits that already appear correctly in the same row or column.
+ * Remove pencil marks for digits that already appear correctly in the same row, column, or 3×3 box.
  */
 function pruneNotesForCorrectDigits() {
   for (let r = 0; r < 9; r++) {
@@ -159,17 +249,52 @@ function pruneNotesForCorrectDigits() {
         if (rr === r) continue;
         if (state.grid[rr][c] === 0) state.notes[rr][c].delete(d);
       }
+      const br = Math.floor(r / 3) * 3;
+      const bc = Math.floor(c / 3) * 3;
+      for (let rr = br; rr < br + 3; rr++) {
+        for (let cc = bc; cc < bc + 3; cc++) {
+          if (rr === r && cc === c) continue;
+          if (state.grid[rr][cc] === 0) state.notes[rr][cc].delete(d);
+        }
+      }
     }
   }
 }
 
+function clearGivenHighlight() {
+  state.highlightGiven = null;
+}
+
+function getHighlightDigit() {
+  const h = state.highlightGiven;
+  if (!h) return null;
+  const d = state.grid[h.r][h.c];
+  return d > 0 ? d : null;
+}
+
+function onGivenClick(r, c) {
+  if (!state.playing || !state.given[r][c]) return;
+  state.selected = null;
+  updateKeypadSelection();
+  const h = state.highlightGiven;
+  if (h && h.r === r && h.c === c) {
+    state.highlightGiven = null;
+  } else {
+    state.highlightGiven = { r, c };
+  }
+  renderBoard();
+}
+
+/** Pencil candidates from the current board only: digit allowed if absent from row, column, and 3×3 box. */
 function computeAutoCandidatesForEmptyCells() {
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
       if (state.given[r][c] || state.grid[r][c] !== 0) continue;
       state.notes[r][c].clear();
       for (let d = 1; d <= 9; d++) {
-        if (!violatesRules(state.grid, r, c, d)) state.notes[r][c].add(d);
+        if (!violatesRules(state.grid, r, c, d)) {
+          state.notes[r][c].add(d);
+        }
       }
     }
   }
@@ -177,6 +302,7 @@ function computeAutoCandidatesForEmptyCells() {
 
 function onAutoFillCandidates() {
   if (!state.playing) return;
+  clearGivenHighlight();
   pushUndo();
   computeAutoCandidatesForEmptyCells();
   pruneNotesForCorrectDigits();
@@ -201,16 +327,31 @@ function pickPuzzle(diff, index) {
   const base = stringToGrid(str);
   state.given = base.map((row) => row.map((n) => n !== 0));
   state.grid = stringToGrid(str);
-  state.solution = solveUnique(base);
+  let solGrid;
+  if (
+    entry.solution &&
+    entry.solution.length === 81 &&
+    puzzleSolutionGivensMatch(base, stringToGrid(entry.solution))
+  ) {
+    solGrid = stringToGrid(entry.solution);
+    if (!isValidCompletedGrid(solGrid)) {
+      solGrid = solveUnique(base);
+    }
+  } else {
+    solGrid = solveUnique(base);
+  }
+  state.solution = solGrid;
   state.notes = createEmptyNotes();
+  state.noteBackup = {};
   state.invalid.clear();
   state.selected = null;
   state.lives = 3;
   state.inputMode = "normal";
   state.undoStack = [];
+  state.highlightGiven = null;
   state.playing = true;
   const total = state.levels[diff].length;
-  els.levelLine.textContent = `${diff.charAt(0).toUpperCase() + diff.slice(1)} · Level ${index + 1} of ${total}`;
+  els.levelLine.textContent = `${formatDifficulty(diff)} · Level ${index + 1} of ${total}`;
   updateHud();
   updateKeypadSelection();
   updateInputModeButton();
@@ -221,8 +362,7 @@ function pickPuzzle(diff, index) {
 }
 
 function updateHud() {
-  els.hudDifficulty.textContent =
-    state.difficulty.charAt(0).toUpperCase() + state.difficulty.slice(1);
+  els.hudDifficulty.textContent = formatDifficulty(state.difficulty);
   els.lives.textContent = String(state.lives);
 }
 
@@ -256,9 +396,15 @@ function fillPlayableCell(cell, r, c) {
   const val = cell.querySelector(".cell__value");
   const notesEl = cell.querySelector(".cell__notes");
   const v = state.grid[r][c];
-  const k = key(r, c);
+  const emphasisDigit = getHighlightDigit();
 
-  if (val) val.textContent = v ? String(v) : "";
+  if (val) {
+    val.textContent = v ? String(v) : "";
+    val.classList.toggle(
+      "cell__value--dimmed",
+      emphasisDigit != null && v !== 0 && v !== emphasisDigit
+    );
+  }
 
   if (!notesEl) return;
 
@@ -271,6 +417,14 @@ function fillPlayableCell(cell, r, c) {
       const on = set.has(d);
       el.textContent = on ? String(d) : "";
       el.classList.toggle("is-on", on);
+      el.classList.toggle(
+        "cell__note--dimmed",
+        emphasisDigit != null && on && d !== emphasisDigit
+      );
+      el.classList.toggle(
+        "cell__note--highlight-match",
+        emphasisDigit != null && on && d === emphasisDigit
+      );
     });
   }
 }
@@ -278,6 +432,8 @@ function fillPlayableCell(cell, r, c) {
 function renderBoard() {
   els.board.innerHTML = "";
   const frag = document.createDocumentFragment();
+  const hg = state.highlightGiven;
+  const emphasisDigit = getHighlightDigit();
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
       const cell = document.createElement("button");
@@ -289,13 +445,22 @@ function renderBoard() {
       if (r % 3 === 2 && r !== 8) cell.classList.add("thick-b");
       const g = state.given[r][c];
       const v = state.grid[r][c];
+      if (hg && (r === hg.r || c === hg.c)) {
+        cell.classList.add("cell--line-dim");
+      }
       if (g) {
         cell.classList.add("given");
-        cell.disabled = true;
         const val = document.createElement("span");
         val.className = "cell__value";
         val.textContent = v ? String(v) : "";
+        if (emphasisDigit != null && v !== 0 && v !== emphasisDigit) {
+          val.classList.add("cell__value--dimmed");
+        }
         cell.appendChild(val);
+        if (hg && hg.r === r && hg.c === c) {
+          cell.classList.add("cell--given-selected");
+        }
+        cell.addEventListener("click", () => onGivenClick(r, c));
       } else {
         if (v !== 0) cell.classList.add("cell--filled");
         cell.appendChild(createCellInner());
@@ -311,6 +476,7 @@ function renderBoard() {
 
 function onCellClick(r, c) {
   if (!state.playing || state.given[r][c]) return;
+  clearGivenHighlight();
   const k = key(r, c);
 
   if (state.selected == null) {
@@ -318,7 +484,14 @@ function onCellClick(r, c) {
       pushUndo();
       state.grid[r][c] = 0;
       state.invalid.delete(k);
-      state.notes[r][c].clear();
+      const saved = state.noteBackup[k];
+      if (saved && saved.length > 0) {
+        state.notes[r][c] = new Set(saved);
+        delete state.noteBackup[k];
+      } else {
+        state.notes[r][c].clear();
+        delete state.noteBackup[k];
+      }
       pruneNotesForCorrectDigits();
       renderBoard();
       updateUndoButton();
@@ -347,10 +520,14 @@ function onCellClick(r, c) {
   }
 
   pushUndo();
+  clearInvalidSameDigitInUnits(r, c, sel);
+  if (previous === 0) {
+    state.noteBackup[k] = Array.from(state.notes[r][c]);
+  }
   state.grid[r][c] = sel;
   state.notes[r][c].clear();
 
-  if (violatesRules(state.grid, r, c, sel)) {
+  if (placementIsInvalid(r, c, sel)) {
     state.invalid.add(k);
     state.lives -= 1;
     updateHud();
@@ -363,6 +540,7 @@ function onCellClick(r, c) {
   }
 
   state.invalid.delete(k);
+  delete state.noteBackup[k];
   if (isCorrectCell(r, c)) {
     state.notes[r][c].clear();
   }
@@ -376,13 +554,16 @@ function onCellClick(r, c) {
 }
 
 function toggleSelect(digit) {
+  clearGivenHighlight();
   if (state.selected === digit) state.selected = null;
   else state.selected = digit;
   updateKeypadSelection();
+  if (state.playing) renderBoard();
 }
 
 function onUndo() {
   if (!state.playing || state.undoStack.length === 0) return;
+  clearGivenHighlight();
   const snap = state.undoStack.pop();
   restore(snap);
   updateHud();
@@ -394,12 +575,36 @@ function onUndo() {
 
 function onToggleInputMode() {
   if (!state.playing) return;
+  clearGivenHighlight();
   state.inputMode = state.inputMode === "normal" ? "candidate" : "normal";
   updateInputModeButton();
   updateKeypadHint();
+  renderBoard();
+}
+
+function onMenuClick() {
+  if (!state.playing) return;
+  showQuitModal();
+}
+
+function onQuitConfirm() {
+  hideQuitModal();
+  backToMenu();
+}
+
+function onQuitCancel() {
+  hideQuitModal();
 }
 
 function onKeydown(e) {
+  if (els.modalQuit && !els.modalQuit.classList.contains("hidden")) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      hideQuitModal();
+    }
+    return;
+  }
+
   if (!state.playing) return;
   const t = e.target;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
@@ -411,19 +616,21 @@ function onKeydown(e) {
   }
   if (e.key === "Escape") {
     state.selected = null;
+    clearGivenHighlight();
     updateKeypadSelection();
+    if (state.playing) renderBoard();
   }
 }
 
 function endGame(won) {
+  clearGivenHighlight();
   state.playing = false;
   stopTimer();
   updateUndoButton();
   if (won) {
     const t = formatTime(elapsedMs());
     els.winTime.textContent = t;
-    els.winDifficulty.textContent =
-      state.difficulty.charAt(0).toUpperCase() + state.difficulty.slice(1);
+    els.winDifficulty.textContent = formatDifficulty(state.difficulty);
     els.winLives.textContent = String(state.lives);
     showModal("win");
   } else {
@@ -442,6 +649,7 @@ function startGame(diff) {
 }
 
 function backToMenu() {
+  clearGivenHighlight();
   stopTimer();
   state.playing = false;
   hideModals();
@@ -469,9 +677,11 @@ function init() {
   els.winDifficulty = $("win-difficulty");
   els.winLives = $("win-lives");
   els.levelLine = $("level-line");
+  els.modalQuit = $("modal-quit");
   els.btnUndo = $("btn-undo");
   els.btnInputMode = $("btn-input-mode");
   els.btnAutoCandidates = $("btn-auto-candidates");
+  els.btnMenu = $("btn-menu");
 
   for (let d = 1; d <= 9; d++) {
     const btn = document.createElement("button");
@@ -485,9 +695,12 @@ function init() {
     els.keypad.appendChild(btn);
   }
 
+  els.btnMenu.addEventListener("click", onMenuClick);
   els.btnUndo.addEventListener("click", onUndo);
   els.btnInputMode.addEventListener("click", onToggleInputMode);
   els.btnAutoCandidates.addEventListener("click", onAutoFillCandidates);
+  $("btn-quit-confirm").addEventListener("click", onQuitConfirm);
+  $("btn-quit-cancel").addEventListener("click", onQuitCancel);
 
   document.querySelectorAll("[data-difficulty]").forEach((btn) => {
     btn.addEventListener("click", () => {

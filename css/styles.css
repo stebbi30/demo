@@ -80,6 +80,20 @@ body {
   justify-content: center;
 }
 
+.difficulty-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+  max-width: 22rem;
+  width: 100%;
+}
+
+@media (max-width: 380px) {
+  .difficulty-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .btn {
   font: inherit;
   cursor: pointer;
@@ -266,6 +280,27 @@ body {
   justify-content: center;
   min-width: 0;
   min-height: 0;
+  position: relative;
+  isolation: isolate;
+}
+
+.cell--line-dim::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cell > * {
+  position: relative;
+  z-index: 2;
+}
+
+.cell.given.cell--given-selected {
+  z-index: 3;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .cell:not(.given).cell--filled {
@@ -288,6 +323,11 @@ body {
 .cell__value {
   line-height: 1;
   font-size: clamp(0.85rem, 3.5vw, 1.35rem);
+}
+
+.cell__value--dimmed {
+  opacity: 0.3;
+  font-weight: 600;
 }
 
 .cell__notes {
@@ -319,6 +359,18 @@ body {
   opacity: 1;
 }
 
+/* Same digit as selected prefilled clue: full white while clue highlight is on */
+.cell__note.is-on.cell__note--highlight-match {
+  color: #fff;
+  opacity: 1;
+  font-weight: 700;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.75);
+}
+
+.cell__note.cell__note--dimmed {
+  opacity: 0.3;
+}
+
 .cell:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -344,6 +396,10 @@ body {
 .cell.invalid {
   color: var(--danger);
   background: rgba(255, 92, 92, 0.12);
+}
+
+.cell.invalid .cell__value--dimmed {
+  color: var(--danger);
 }
 
 .keypad-wrap {
@@ -433,6 +489,22 @@ body {
   color: var(--muted);
   text-align: center;
   line-height: 1.45;
+}
+
+.modal-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  justify-content: center;
+}
+
+.btn-modal-secondary {
+  min-width: 7rem;
 }
 
 .modal-stats {
