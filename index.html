@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sudoku</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <section id="menu" class="view menu" aria-label="Main menu">
+        <h1 class="title">Sudoku</h1>
+        <p class="menu-sub">Choose a difficulty to start.</p>
+        <div class="difficulty-row">
+          <button type="button" class="btn btn-primary" data-difficulty="easy">Easy</button>
+          <button type="button" class="btn btn-primary" data-difficulty="medium">Medium</button>
+          <button type="button" class="btn btn-primary" data-difficulty="hard">Hard</button>
+        </div>
+      </section>
+
+      <section id="game" class="view game hidden" aria-label="Game">
+        <header class="hud">
+          <div class="hud-item">
+            <span class="hud-label">Difficulty</span>
+            <span id="hud-difficulty" class="hud-value">Easy</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Time</span>
+            <span id="hud-time" class="hud-value mono">00:00</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Lives</span>
+            <span id="hud-lives" class="hud-value">3</span>
+          </div>
+        </header>
+
+        <p id="level-line" class="level-line" aria-live="polite"></p>
+
+        <main class="board-area">
+          <div
+            id="board"
+            class="board"
+            role="grid"
+            aria-label="Sudoku grid"
+          ></div>
+        </main>
+
+        <footer class="keypad-wrap">
+          <p id="keypad-hint" class="keypad-hint">
+            Select a number, then tap a cell. Press the same number again to deselect.
+          </p>
+          <div class="keypad-toolbar" role="toolbar" aria-label="Game tools">
+            <button type="button" id="btn-undo" class="btn btn-toolbar" disabled>
+              Undo
+            </button>
+            <button
+              type="button"
+              id="btn-input-mode"
+              class="btn btn-pencil"
+              aria-pressed="false"
+              aria-label="Pencil notes mode"
+            >
+              <svg
+                class="btn-pencil__icon"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                width="22"
+                height="22"
+                aria-hidden="true"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              id="btn-auto-candidates"
+              class="btn btn-toolbar"
+              aria-label="Auto-fill candidate notes for all empty cells"
+            >
+              Auto notes
+            </button>
+          </div>
+          <div id="keypad" class="keypad" role="group" aria-label="Number pad"></div>
+        </footer>
+      </section>
+
+      <div
+        id="modal-win"
+        class="modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="win-title"
+      >
+        <div class="modal-card">
+          <h2 id="win-title" class="modal-title">You solved it!</h2>
+          <dl class="modal-stats">
+            <div><dt>Time</dt><dd id="win-time" class="mono">00:00</dd></div>
+            <div><dt>Difficulty</dt><dd id="win-difficulty">Easy</dd></div>
+            <div><dt>Lives left</dt><dd id="win-lives">3</dd></div>
+          </dl>
+          <button type="button" id="btn-win-menu" class="btn btn-primary btn-block">
+            Back to main screen
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="modal-lose"
+        class="modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lose-title"
+      >
+        <div class="modal-card">
+          <h2 id="lose-title" class="modal-title">Out of lives</h2>
+          <p class="modal-text">No lives left. Try another puzzle!</p>
+          <button type="button" id="btn-lose-menu" class="btn btn-primary btn-block">
+            Back to main screen
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

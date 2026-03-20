@@ -1,0 +1,15 @@
+# Dependencies (if you add a package.json later)
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+*.log
+
+# Env / secrets (if ever added)
+.env
+.env.*
