@@ -8,6 +8,74 @@ import {
 } from "./sudoku.js";
 
 const LEVELS_URL = "data/levels.json";
+const SETTINGS_KEY = "sudoku-demo-settings-v1";
+
+const DEFAULT_SETTINGS = {
+  livesCount: 3,
+  livesUnlimited: false,
+  autoNotesEnabled: true,
+  /** "off" | "single" | "full" */
+  clueHighlight: "full",
+  clearNotesOnCorrect: true,
+  /** "dark" | "light" */
+  theme: "dark",
+};
+
+function loadSettingsFromStorage() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const o = JSON.parse(raw);
+    return { ...DEFAULT_SETTINGS, ...o };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+let cachedSettings = loadSettingsFromStorage();
+
+function getSettings() {
+  return cachedSettings;
+}
+
+function persistSettings(updates) {
+  const next = { ...cachedSettings, ...updates };
+  next.livesCount = Math.min(9, Math.max(1, Number(next.livesCount) || 3));
+  if (!["off", "single", "full"].includes(next.clueHighlight)) {
+    next.clueHighlight = "full";
+  }
+  if (next.theme !== "light") next.theme = "dark";
+  cachedSettings = next;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(cachedSettings));
+  applyThemeFromSettings();
+  if (cachedSettings.clueHighlight !== "full") {
+    clearGivenHighlight();
+  }
+  applyGameToolbarFromSettings();
+  if (state.playing) {
+    updateHud();
+    renderBoard();
+  }
+}
+
+function applyThemeFromSettings() {
+  document.documentElement.dataset.theme =
+    cachedSettings.theme === "light" ? "light" : "dark";
+}
+
+function applyGameToolbarFromSettings() {
+  if (!els.btnAutoCandidates) return;
+  const on = getSettings().autoNotesEnabled;
+  els.btnAutoCandidates.disabled = !on;
+  els.btnAutoCandidates.title = on
+    ? "Fill candidate notes for all empty cells from the current board"
+    : "Auto notes is turned off in Settings";
+}
+
+function getEffectiveHighlightGiven() {
+  if (getSettings().clueHighlight === "off") return null;
+  return state.highlightGiven;
+}
 
 const DIFFICULTY_LABELS = {
   easy: "Easy",
@@ -224,6 +292,9 @@ function elapsedMs() {
 function showView(name) {
   els.menu.classList.toggle("hidden", name !== "menu");
   els.game.classList.toggle("hidden", name !== "game");
+  if (els.settings) {
+    els.settings.classList.toggle("hidden", name !== "settings");
+  }
 }
 
 function showModal(which) {
@@ -268,7 +339,7 @@ function clearGivenHighlight() {
 }
 
 function getHighlightDigit() {
-  const h = state.highlightGiven;
+  const h = getEffectiveHighlightGiven();
   if (!h) return null;
   const d = state.grid[h.r][h.c];
   return d > 0 ? d : null;
@@ -276,10 +347,12 @@ function getHighlightDigit() {
 
 /** Dimmed rows/columns: anchor-only in single mode, or union of all locked cells with the emphasis digit when expanded. */
 function getEmphasisLineMask() {
-  const h = state.highlightGiven;
+  const h = getEffectiveHighlightGiven();
   const d = getHighlightDigit();
   if (h == null || d == null) return { rows: new Set(), cols: new Set() };
-  if (!h.expanded) {
+  const unionLines =
+    h.expanded && getSettings().clueHighlight === "full";
+  if (!unionLines) {
     return { rows: new Set([h.r]), cols: new Set([h.c]) };
   }
   const rows = new Set();
@@ -297,8 +370,10 @@ function getEmphasisLineMask() {
 
 function onGivenClick(r, c) {
   if (!state.playing || !isLockedClueCell(r, c)) return;
+  if (getSettings().clueHighlight === "off") return;
   const d = state.grid[r][c];
   const h = state.highlightGiven;
+  const fullExpand = getSettings().clueHighlight === "full";
 
   if (h == null) {
     state.highlightGiven = { r, c, expanded: false };
@@ -308,7 +383,7 @@ function onGivenClick(r, c) {
 
   const curD = getHighlightDigit();
 
-  if (h.expanded) {
+  if (h.expanded && fullExpand) {
     if (d === curD) {
       state.highlightGiven = null;
     } else {
@@ -325,7 +400,11 @@ function onGivenClick(r, c) {
   }
 
   if (r === h.r && c === h.c) {
-    state.highlightGiven = { r: h.r, c: h.c, expanded: true };
+    if (fullExpand) {
+      state.highlightGiven = { r: h.r, c: h.c, expanded: true };
+    } else {
+      state.highlightGiven = null;
+    }
   } else {
     state.highlightGiven = { r, c, expanded: false };
   }
@@ -348,7 +427,7 @@ function computeAutoCandidatesForEmptyCells() {
 }
 
 function onAutoFillCandidates() {
-  if (!state.playing) return;
+  if (!state.playing || !getSettings().autoNotesEnabled) return;
   pushUndo();
   computeAutoCandidatesForEmptyCells();
   renderBoard();
@@ -390,7 +469,8 @@ function pickPuzzle(diff, index) {
   state.noteBackup = {};
   state.invalid.clear();
   state.selected = null;
-  state.lives = 3;
+  const st = getSettings();
+  state.lives = st.livesUnlimited ? 999 : st.livesCount;
   state.inputMode = "normal";
   state.undoStack = [];
   state.highlightGiven = null;
@@ -402,12 +482,15 @@ function pickPuzzle(diff, index) {
   updateInputModeButton();
   updateKeypadHint();
   updateUndoButton();
+  applyGameToolbarFromSettings();
   renderBoard();
 }
 
 function updateHud() {
   els.hudDifficulty.textContent = formatDifficulty(state.difficulty);
-  els.lives.textContent = String(state.lives);
+  els.lives.textContent = getSettings().livesUnlimited
+    ? "∞"
+    : String(state.lives);
 }
 
 function updateKeypadSelection() {
@@ -509,7 +592,7 @@ function fillPlayableCell(cell, r, c) {
 function renderBoard() {
   els.board.innerHTML = "";
   const frag = document.createDocumentFragment();
-  const hg = state.highlightGiven;
+  const hg = getEffectiveHighlightGiven();
   const emphasisDigit = getHighlightDigit();
   const lineMask = hg ? getEmphasisLineMask() : { rows: new Set(), cols: new Set() };
   for (let r = 0; r < 9; r++) {
@@ -542,7 +625,8 @@ function renderBoard() {
           hg &&
           emphasisDigit != null &&
           v === emphasisDigit &&
-          (hg.expanded || (r === hg.r && c === hg.c))
+          ((hg.expanded && getSettings().clueHighlight === "full") ||
+            (r === hg.r && c === hg.c))
         ) {
           cell.classList.add("cell--given-selected");
         }
@@ -618,11 +702,13 @@ function onCellClick(r, c) {
 
   if (placementIsInvalid(r, c, sel)) {
     state.invalid.add(k);
-    state.lives -= 1;
+    if (!getSettings().livesUnlimited) {
+      state.lives -= 1;
+    }
     updateHud();
     renderBoard();
     updateUndoButton();
-    if (state.lives <= 0) {
+    if (!getSettings().livesUnlimited && state.lives <= 0) {
       endGame(false);
     }
     return;
@@ -630,7 +716,7 @@ function onCellClick(r, c) {
 
   state.invalid.delete(k);
   delete state.noteBackup[k];
-  if (isCorrectCell(r, c)) {
+  if (isCorrectCell(r, c) && getSettings().clearNotesOnCorrect) {
     removePencilDigitFromUnits(r, c, sel);
   }
   renderBoard();
@@ -759,7 +845,9 @@ function endGame(won) {
     const t = formatTime(elapsedMs());
     els.winTime.textContent = t;
     els.winDifficulty.textContent = formatDifficulty(state.difficulty);
-    els.winLives.textContent = String(state.lives);
+    els.winLives.textContent = getSettings().livesUnlimited
+      ? "Unlimited"
+      : String(state.lives);
     showModal("win");
   } else {
     showModal("lose");
@@ -790,9 +878,46 @@ async function loadLevels() {
   state.levels = await res.json();
 }
 
+function populateSettingsForm() {
+  const s = getSettings();
+  $("setting-lives-count").value = String(s.livesCount);
+  $("setting-lives-unlimited").checked = s.livesUnlimited;
+  $("setting-auto-notes").checked = s.autoNotesEnabled;
+  $("setting-clear-notes").checked = s.clearNotesOnCorrect;
+  const hl = document.querySelector(
+    `input[name="clueHighlight"][value="${s.clueHighlight}"]`
+  );
+  if (hl) hl.checked = true;
+  const th = document.querySelector(`input[name="theme"][value="${s.theme}"]`);
+  if (th) th.checked = true;
+  syncLivesInputDisabled();
+}
+
+function syncLivesInputDisabled() {
+  const unl = $("setting-lives-unlimited").checked;
+  $("setting-lives-count").disabled = unl;
+}
+
+function readSettingsFromForm() {
+  const livesCount = parseInt($("setting-lives-count").value, 10);
+  const hl = document.querySelector('input[name="clueHighlight"]:checked');
+  const th = document.querySelector('input[name="theme"]:checked');
+  return {
+    livesCount: Number.isFinite(livesCount) ? livesCount : 3,
+    livesUnlimited: $("setting-lives-unlimited").checked,
+    autoNotesEnabled: $("setting-auto-notes").checked,
+    clearNotesOnCorrect: $("setting-clear-notes").checked,
+    clueHighlight: hl ? hl.value : "full",
+    theme: th && th.value === "light" ? "light" : "dark",
+  };
+}
+
 function init() {
+  applyThemeFromSettings();
+
   els.menu = $("menu");
   els.game = $("game");
+  els.settings = $("settings");
   els.board = $("board");
   els.hudDifficulty = $("hud-difficulty");
   els.time = $("hud-time");
@@ -810,6 +935,18 @@ function init() {
   els.btnInputMode = $("btn-input-mode");
   els.btnAutoCandidates = $("btn-auto-candidates");
   els.btnMenu = $("btn-menu");
+
+  $("btn-open-settings").addEventListener("click", () => {
+    populateSettingsForm();
+    showView("settings");
+  });
+  $("btn-settings-back").addEventListener("click", () => showView("menu"));
+  $("setting-lives-unlimited").addEventListener("change", syncLivesInputDisabled);
+  $("settings-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    persistSettings(readSettingsFromForm());
+    showView("menu");
+  });
 
   for (let d = 1; d <= 9; d++) {
     const btn = document.createElement("button");
@@ -851,6 +988,7 @@ function init() {
 
   updateInputModeButton();
   updateKeypadHint();
+  applyGameToolbarFromSettings();
 }
 
 init();

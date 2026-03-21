@@ -11,6 +11,11 @@
       <section id="menu" class="view menu" aria-label="Main menu">
         <h1 class="title">Sudoku</h1>
         <p class="menu-sub">Choose a difficulty to start.</p>
+        <p class="menu-actions">
+          <button type="button" id="btn-open-settings" class="btn btn-toolbar menu-settings-btn">
+            Settings
+          </button>
+        </p>
         <div class="difficulty-grid">
           <button type="button" class="btn btn-primary" data-difficulty="easy">Easy</button>
           <button type="button" class="btn btn-primary" data-difficulty="medium">Medium</button>
@@ -19,6 +24,85 @@
           <button type="button" class="btn btn-primary" data-difficulty="master">Master</button>
           <button type="button" class="btn btn-primary" data-difficulty="extreme">Extreme</button>
         </div>
+      </section>
+
+      <section id="settings" class="view settings hidden" aria-label="Settings">
+        <h1 class="title title--settings">Settings</h1>
+        <p class="menu-sub settings-lead">
+          Preferences are saved in this browser (<code>localStorage</code>).
+        </p>
+        <form id="settings-form" class="settings-form">
+          <fieldset class="settings-fieldset">
+            <legend>Lives per game</legend>
+            <label class="settings-row">
+              <span class="settings-label">Number of lives (1–9)</span>
+              <input
+                type="number"
+                id="setting-lives-count"
+                name="livesCount"
+                min="1"
+                max="9"
+                step="1"
+                class="settings-input"
+              />
+            </label>
+            <label class="settings-row settings-row--check">
+              <input type="checkbox" id="setting-lives-unlimited" name="livesUnlimited" />
+              <span>Unlimited lives (wrong moves never cost a life)</span>
+            </label>
+          </fieldset>
+
+          <fieldset class="settings-fieldset">
+            <legend>Auto notes</legend>
+            <label class="settings-row settings-row--check">
+              <input type="checkbox" id="setting-auto-notes" name="autoNotesEnabled" />
+              <span>Show the Auto notes button during games</span>
+            </label>
+          </fieldset>
+
+          <fieldset class="settings-fieldset">
+            <legend>Clue row / column highlight</legend>
+            <label class="settings-row settings-row--radio">
+              <input type="radio" name="clueHighlight" value="off" />
+              <span>Off</span>
+            </label>
+            <label class="settings-row settings-row--radio">
+              <input type="radio" name="clueHighlight" value="single" />
+              <span>Single cell only (one row and column; second tap on the same clue clears)</span>
+            </label>
+            <label class="settings-row settings-row--radio">
+              <input type="radio" name="clueHighlight" value="full" />
+              <span>Full (second tap expands to all matching locked numbers)</span>
+            </label>
+          </fieldset>
+
+          <fieldset class="settings-fieldset">
+            <legend>Correct placement</legend>
+            <label class="settings-row settings-row--check">
+              <input type="checkbox" id="setting-clear-notes" name="clearNotesOnCorrect" />
+              <span>Remove matching pencil marks in the same row, column, and box when you place a correct number</span>
+            </label>
+          </fieldset>
+
+          <fieldset class="settings-fieldset">
+            <legend>Appearance</legend>
+            <label class="settings-row settings-row--radio">
+              <input type="radio" name="theme" value="dark" />
+              <span>Dark</span>
+            </label>
+            <label class="settings-row settings-row--radio">
+              <input type="radio" name="theme" value="light" />
+              <span>Light</span>
+            </label>
+          </fieldset>
+
+          <div class="settings-form-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" id="btn-settings-back" class="btn btn-toolbar">
+              Back
+            </button>
+          </div>
+        </form>
       </section>
 
       <section id="game" class="view game hidden" aria-label="Game">

@@ -2,9 +2,21 @@
 
 Responsive Sudoku with six difficulties (Easy through Extreme), 3 lives, timer, and JSON level packs.
 
+## Settings
+
+Open **Settings** from the main menu. Choices are stored in the browser as **`localStorage`** under the key `sudoku-demo-settings-v1` (no account or server).
+
+- **Lives:** Pick 1–9 lives per new game, or **Unlimited** (wrong moves never reduce lives or trigger game over from lives).
+- **Auto notes:** Turn the in-game **Auto notes** button on or off.
+- **Clue highlight:** **Off**; **Single** (one row/column on the tapped clue; tap the same clue again to clear); or **Full** (second tap expands to all matching locked digits; tap any of them to clear).
+- **Correct placement:** Optionally skip removing pencil marks in the shared row/column/box when you enter a correct big number.
+- **Theme:** **Dark** or **Light** UI.
+
+Changing lives applies the next time you start a puzzle; other options apply as soon as you save (highlight / auto notes / note clearing / theme).
+
 ## Gameplay
 
-- **Lives:** A placement is wrong if it breaks Sudoku rules **or** it is not the correct digit for that cell in this puzzle’s **unique solution** (stored in `levels.json`). Re-tapping the same wrong digit in the same red cell does not cost another life.
+- **Lives:** A placement is wrong if it breaks Sudoku rules **or** it is not the correct digit for that cell in this puzzle’s **unique solution** (stored in `levels.json`). Re-tapping the same wrong digit in the same red cell does not cost another life. (You can change life count or unlimited lives in **Settings**.)
 - **Clear:** With no digit selected on the keypad, tap a red (invalid) cell to clear it.
 - **Replacing a wrong digit:** If a red cell in the same **row, column, or 3×3 box** already shows the digit you are placing, that invalid entry is cleared automatically when you place the digit elsewhere (one undo step for the whole action). Pencil marks from before that wrong big-number entry are restored on the cleared cell, with the digit you just placed removed from those marks.
 - **Undo:** Reverts the last change (grid, lives, invalid marks, and pencil notes). You can undo back to the start of the puzzle.
