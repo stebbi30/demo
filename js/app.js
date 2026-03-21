@@ -43,7 +43,7 @@ const state = {
   playing: false,
   inputMode: "normal",
   undoStack: [],
-  /** Selected prefilled (given) cell for row/column highlight; null if none */
+  /** Row/column clue emphasis: anchor cell, plus whether all matching locked digits share the dim (expanded). */
   highlightGiven: null,
   /** cellKey -> digits[] pencil marks saved before placing a big number on an empty cell */
   noteBackup: {},
@@ -274,10 +274,14 @@ function getHighlightDigit() {
   return d > 0 ? d : null;
 }
 
-/** Rows and columns that contain a locked clue with the current emphasis digit. */
+/** Dimmed rows/columns: anchor-only in single mode, or union of all locked cells with the emphasis digit when expanded. */
 function getEmphasisLineMask() {
+  const h = state.highlightGiven;
   const d = getHighlightDigit();
-  if (d == null) return { rows: new Set(), cols: new Set() };
+  if (h == null || d == null) return { rows: new Set(), cols: new Set() };
+  if (!h.expanded) {
+    return { rows: new Set([h.r]), cols: new Set([h.c]) };
+  }
   const rows = new Set();
   const cols = new Set();
   for (let r = 0; r < 9; r++) {
@@ -295,11 +299,35 @@ function onGivenClick(r, c) {
   if (!state.playing || !isLockedClueCell(r, c)) return;
   const d = state.grid[r][c];
   const h = state.highlightGiven;
-  const cur = h ? getHighlightDigit() : null;
-  if (h != null && cur === d) {
-    state.highlightGiven = null;
+
+  if (h == null) {
+    state.highlightGiven = { r, c, expanded: false };
+    renderBoard();
+    return;
+  }
+
+  const curD = getHighlightDigit();
+
+  if (h.expanded) {
+    if (d === curD) {
+      state.highlightGiven = null;
+    } else {
+      state.highlightGiven = { r, c, expanded: false };
+    }
+    renderBoard();
+    return;
+  }
+
+  if (d !== curD) {
+    state.highlightGiven = { r, c, expanded: false };
+    renderBoard();
+    return;
+  }
+
+  if (r === h.r && c === h.c) {
+    state.highlightGiven = { r: h.r, c: h.c, expanded: true };
   } else {
-    state.highlightGiven = { r, c };
+    state.highlightGiven = { r, c, expanded: false };
   }
   renderBoard();
 }
@@ -510,7 +538,12 @@ function renderBoard() {
           val.classList.add("cell__value--dimmed");
         }
         cell.appendChild(val);
-        if (hg && emphasisDigit != null && v === emphasisDigit) {
+        if (
+          hg &&
+          emphasisDigit != null &&
+          v === emphasisDigit &&
+          (hg.expanded || (r === hg.r && c === hg.c))
+        ) {
           cell.classList.add("cell--given-selected");
         }
         cell.addEventListener("click", () => onGivenClick(r, c));
