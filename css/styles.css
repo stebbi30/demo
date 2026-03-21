@@ -393,6 +393,21 @@ body {
   cursor: default;
 }
 
+.cell.given.given--player {
+  background: #1c2637;
+  color: #fff;
+}
+
+.keypad-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.keypad-btn:disabled:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
 .cell.invalid {
   color: var(--danger);
   background: rgba(255, 92, 92, 0.12);

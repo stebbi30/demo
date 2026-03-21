@@ -30,7 +30,8 @@ const state = {
   difficulty: "easy",
   levelIndex: 0,
   puzzle: null,
-  given: null,
+  /** Clue cells from the starting puzzle (never changes); for UI vs player-solved locked cells */
+  originalGiven: null,
   grid: null,
   solution: null,
   notes: null,
@@ -49,6 +50,9 @@ const state = {
 };
 
 const els = {};
+
+/** After Control keydown: allow toggle on Control keyup if no Ctrl+key chord happened. */
+let ctrlAloneForNotesToggle = false;
 
 function $(id) {
   return document.getElementById(id);
@@ -113,10 +117,16 @@ function pushUndo() {
   state.undoStack.push(snapshot());
 }
 
+/** Non-empty and matches the puzzle solution for this cell. */
 function isCorrectCell(r, c) {
-  if (state.given[r][c]) return true;
   const v = state.grid[r][c];
   return v !== 0 && v === state.solution[r][c];
+}
+
+/** Renders/behaves like a prefilled clue: correct digit, not red-invalid, not editable. */
+function isLockedClueCell(r, c) {
+  if (!isCorrectCell(r, c)) return false;
+  return !state.invalid.has(key(r, c));
 }
 
 /** Wrong for this puzzle: Sudoku conflict or not the unique solution digit. */
@@ -131,7 +141,7 @@ function clearInvalidSameDigitInUnits(r, c, num) {
   const toClear = new Set();
   const consider = (rr, cc) => {
     if (rr === r && cc === c) return;
-    if (state.given[rr][cc]) return;
+    if (isCorrectCell(rr, cc)) return;
     const kk = key(rr, cc);
     if (!state.invalid.has(kk)) return;
     if (state.grid[rr][cc] !== num) return;
@@ -159,6 +169,26 @@ function clearInvalidSameDigitInUnits(r, c, num) {
     } else {
       state.notes[rr][cc].clear();
       delete state.noteBackup[kk];
+    }
+  }
+}
+
+/** After a correct big-number placement, remove pencil mark `d` from every empty cell in the same row, column, and 3×3 box (excluding the placed cell). */
+function removePencilDigitFromUnits(r, c, d) {
+  for (let cc = 0; cc < 9; cc++) {
+    if (cc === c) continue;
+    if (state.grid[r][cc] === 0) state.notes[r][cc].delete(d);
+  }
+  for (let rr = 0; rr < 9; rr++) {
+    if (rr === r) continue;
+    if (state.grid[rr][c] === 0) state.notes[rr][c].delete(d);
+  }
+  const br = Math.floor(r / 3) * 3;
+  const bc = Math.floor(c / 3) * 3;
+  for (let rr = br; rr < br + 3; rr++) {
+    for (let cc = bc; cc < bc + 3; cc++) {
+      if (rr === r && cc === c) continue;
+      if (state.grid[rr][cc] === 0) state.notes[rr][cc].delete(d);
     }
   }
 }
@@ -233,34 +263,6 @@ function updateInputModeButton() {
     : "Pencil notes off — tap to enter pencil marks";
 }
 
-/**
- * Remove pencil marks for digits that already appear correctly in the same row, column, or 3×3 box.
- */
-function pruneNotesForCorrectDigits() {
-  for (let r = 0; r < 9; r++) {
-    for (let c = 0; c < 9; c++) {
-      if (!isCorrectCell(r, c)) continue;
-      const d = state.grid[r][c];
-      for (let cc = 0; cc < 9; cc++) {
-        if (cc === c) continue;
-        if (state.grid[r][cc] === 0) state.notes[r][cc].delete(d);
-      }
-      for (let rr = 0; rr < 9; rr++) {
-        if (rr === r) continue;
-        if (state.grid[rr][c] === 0) state.notes[rr][c].delete(d);
-      }
-      const br = Math.floor(r / 3) * 3;
-      const bc = Math.floor(c / 3) * 3;
-      for (let rr = br; rr < br + 3; rr++) {
-        for (let cc = bc; cc < bc + 3; cc++) {
-          if (rr === r && cc === c) continue;
-          if (state.grid[rr][cc] === 0) state.notes[rr][cc].delete(d);
-        }
-      }
-    }
-  }
-}
-
 function clearGivenHighlight() {
   state.highlightGiven = null;
 }
@@ -272,12 +274,29 @@ function getHighlightDigit() {
   return d > 0 ? d : null;
 }
 
+/** Rows and columns that contain a locked clue with the current emphasis digit. */
+function getEmphasisLineMask() {
+  const d = getHighlightDigit();
+  if (d == null) return { rows: new Set(), cols: new Set() };
+  const rows = new Set();
+  const cols = new Set();
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (isLockedClueCell(r, c) && state.grid[r][c] === d) {
+        rows.add(r);
+        cols.add(c);
+      }
+    }
+  }
+  return { rows, cols };
+}
+
 function onGivenClick(r, c) {
-  if (!state.playing || !state.given[r][c]) return;
-  state.selected = null;
-  updateKeypadSelection();
+  if (!state.playing || !isLockedClueCell(r, c)) return;
+  const d = state.grid[r][c];
   const h = state.highlightGiven;
-  if (h && h.r === r && h.c === c) {
+  const cur = h ? getHighlightDigit() : null;
+  if (h != null && cur === d) {
     state.highlightGiven = null;
   } else {
     state.highlightGiven = { r, c };
@@ -289,7 +308,7 @@ function onGivenClick(r, c) {
 function computeAutoCandidatesForEmptyCells() {
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
-      if (state.given[r][c] || state.grid[r][c] !== 0) continue;
+      if (state.grid[r][c] !== 0) continue;
       state.notes[r][c].clear();
       for (let d = 1; d <= 9; d++) {
         if (!violatesRules(state.grid, r, c, d)) {
@@ -302,10 +321,8 @@ function computeAutoCandidatesForEmptyCells() {
 
 function onAutoFillCandidates() {
   if (!state.playing) return;
-  clearGivenHighlight();
   pushUndo();
   computeAutoCandidatesForEmptyCells();
-  pruneNotesForCorrectDigits();
   renderBoard();
   updateUndoButton();
 }
@@ -325,7 +342,7 @@ function pickPuzzle(diff, index) {
   const str = entry.puzzle;
   state.puzzle = str;
   const base = stringToGrid(str);
-  state.given = base.map((row) => row.map((n) => n !== 0));
+  state.originalGiven = base.map((row) => row.map((n) => n !== 0));
   state.grid = stringToGrid(str);
   let solGrid;
   if (
@@ -357,7 +374,6 @@ function pickPuzzle(diff, index) {
   updateInputModeButton();
   updateKeypadHint();
   updateUndoButton();
-  pruneNotesForCorrectDigits();
   renderBoard();
 }
 
@@ -370,9 +386,42 @@ function updateKeypadSelection() {
   const n = state.selected;
   els.keypad.querySelectorAll(".keypad-btn").forEach((btn) => {
     const d = parseInt(btn.dataset.digit, 10);
-    btn.classList.toggle("selected", n === d);
-    btn.setAttribute("aria-pressed", n === d ? "true" : "false");
+    btn.classList.toggle("selected", n === d && !btn.disabled);
+    btn.setAttribute("aria-pressed", n === d && !btn.disabled ? "true" : "false");
   });
+}
+
+function countCorrectPlacementsForDigit(d) {
+  if (!state.grid) return 0;
+  let count = 0;
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (state.grid[r][c] === d && isCorrectCell(r, c)) count++;
+    }
+  }
+  return count;
+}
+
+function isDigitFullyPlaced(d) {
+  return countCorrectPlacementsForDigit(d) >= 9;
+}
+
+function updateKeypadCompleteState() {
+  if (!els.keypad || !state.grid) return;
+  if (state.selected != null && isDigitFullyPlaced(state.selected)) {
+    state.selected = null;
+  }
+  els.keypad.querySelectorAll(".keypad-btn").forEach((btn) => {
+    const d = parseInt(btn.dataset.digit, 10);
+    const done = isDigitFullyPlaced(d);
+    btn.disabled = done;
+    btn.setAttribute("aria-label", done ? `Digit ${d}, all nine placed` : `Select digit ${d}`);
+    if (done) {
+      btn.classList.remove("selected");
+      btn.setAttribute("aria-pressed", "false");
+    }
+  });
+  updateKeypadSelection();
 }
 
 function createCellInner() {
@@ -434,6 +483,7 @@ function renderBoard() {
   const frag = document.createDocumentFragment();
   const hg = state.highlightGiven;
   const emphasisDigit = getHighlightDigit();
+  const lineMask = hg ? getEmphasisLineMask() : { rows: new Set(), cols: new Set() };
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
       const cell = document.createElement("button");
@@ -443,13 +493,16 @@ function renderBoard() {
       cell.dataset.col = String(c);
       if (c % 3 === 2 && c !== 8) cell.classList.add("thick-r");
       if (r % 3 === 2 && r !== 8) cell.classList.add("thick-b");
-      const g = state.given[r][c];
       const v = state.grid[r][c];
-      if (hg && (r === hg.r || c === hg.c)) {
+      const lockedClue = isLockedClueCell(r, c);
+      if (hg && (lineMask.rows.has(r) || lineMask.cols.has(c))) {
         cell.classList.add("cell--line-dim");
       }
-      if (g) {
+      if (lockedClue) {
         cell.classList.add("given");
+        if (!state.originalGiven[r][c]) {
+          cell.classList.add("given--player");
+        }
         const val = document.createElement("span");
         val.className = "cell__value";
         val.textContent = v ? String(v) : "";
@@ -457,7 +510,7 @@ function renderBoard() {
           val.classList.add("cell__value--dimmed");
         }
         cell.appendChild(val);
-        if (hg && hg.r === r && hg.c === c) {
+        if (hg && emphasisDigit != null && v === emphasisDigit) {
           cell.classList.add("cell--given-selected");
         }
         cell.addEventListener("click", () => onGivenClick(r, c));
@@ -472,11 +525,11 @@ function renderBoard() {
     }
   }
   els.board.appendChild(frag);
+  updateKeypadCompleteState();
 }
 
 function onCellClick(r, c) {
-  if (!state.playing || state.given[r][c]) return;
-  clearGivenHighlight();
+  if (!state.playing || isLockedClueCell(r, c)) return;
   const k = key(r, c);
 
   if (state.selected == null) {
@@ -492,7 +545,6 @@ function onCellClick(r, c) {
         state.notes[r][c].clear();
         delete state.noteBackup[k];
       }
-      pruneNotesForCorrectDigits();
       renderBoard();
       updateUndoButton();
     }
@@ -508,7 +560,6 @@ function onCellClick(r, c) {
     const set = state.notes[r][c];
     if (set.has(sel)) set.delete(sel);
     else set.add(sel);
-    pruneNotesForCorrectDigits();
     renderBoard();
     updateUndoButton();
     return;
@@ -517,6 +568,11 @@ function onCellClick(r, c) {
   const previous = state.grid[r][c];
   if (state.invalid.has(k) && previous === sel && sel !== 0) {
     return;
+  }
+
+  const hDigit = getHighlightDigit();
+  if (hDigit != null && sel !== hDigit) {
+    clearGivenHighlight();
   }
 
   pushUndo();
@@ -542,9 +598,8 @@ function onCellClick(r, c) {
   state.invalid.delete(k);
   delete state.noteBackup[k];
   if (isCorrectCell(r, c)) {
-    state.notes[r][c].clear();
+    removePencilDigitFromUnits(r, c, sel);
   }
-  pruneNotesForCorrectDigits();
   renderBoard();
   updateUndoButton();
 
@@ -554,7 +609,7 @@ function onCellClick(r, c) {
 }
 
 function toggleSelect(digit) {
-  clearGivenHighlight();
+  if (state.grid && isDigitFullyPlaced(digit)) return;
   if (state.selected === digit) state.selected = null;
   else state.selected = digit;
   updateKeypadSelection();
@@ -563,19 +618,16 @@ function toggleSelect(digit) {
 
 function onUndo() {
   if (!state.playing || state.undoStack.length === 0) return;
-  clearGivenHighlight();
   const snap = state.undoStack.pop();
   restore(snap);
   updateHud();
   updateKeypadSelection();
-  pruneNotesForCorrectDigits();
   renderBoard();
   updateUndoButton();
 }
 
 function onToggleInputMode() {
   if (!state.playing) return;
-  clearGivenHighlight();
   state.inputMode = state.inputMode === "normal" ? "candidate" : "normal";
   updateInputModeButton();
   updateKeypadHint();
@@ -609,17 +661,60 @@ function onKeydown(e) {
   const t = e.target;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
 
+  if (e.code === "ControlLeft" || e.code === "ControlRight") {
+    if (!e.repeat) ctrlAloneForNotesToggle = true;
+    return;
+  }
+  if (
+    e.ctrlKey &&
+    e.code !== "ControlLeft" &&
+    e.code !== "ControlRight"
+  ) {
+    ctrlAloneForNotesToggle = false;
+  }
+
   if (e.key >= "1" && e.key <= "9") {
+    const d = parseInt(e.key, 10);
+    if (isDigitFullyPlaced(d)) {
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
-    toggleSelect(parseInt(e.key, 10));
+    toggleSelect(d);
     return;
   }
   if (e.key === "Escape") {
     state.selected = null;
-    clearGivenHighlight();
     updateKeypadSelection();
     if (state.playing) renderBoard();
   }
+}
+
+function onKeyup(e) {
+  if (els.modalQuit && !els.modalQuit.classList.contains("hidden")) {
+    if (e.code === "ControlLeft" || e.code === "ControlRight") {
+      ctrlAloneForNotesToggle = false;
+    }
+    return;
+  }
+
+  if (e.code !== "ControlLeft" && e.code !== "ControlRight") return;
+
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) {
+    ctrlAloneForNotesToggle = false;
+    return;
+  }
+
+  if (
+    state.playing &&
+    ctrlAloneForNotesToggle &&
+    !e.getModifierState("Control")
+  ) {
+    e.preventDefault();
+    onToggleInputMode();
+  }
+  ctrlAloneForNotesToggle = false;
 }
 
 function endGame(won) {
@@ -713,6 +808,7 @@ function init() {
   $("btn-lose-menu").addEventListener("click", backToMenu);
 
   document.addEventListener("keydown", onKeydown);
+  document.addEventListener("keyup", onKeyup);
 
   loadLevels().catch((err) => {
     console.error(err);
